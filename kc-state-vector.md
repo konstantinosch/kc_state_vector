@@ -14,7 +14,8 @@ The original application demonstrated the staged-feed core. The
 [executable references](#possible-implementation) now check fixed-data core/reservation,
 grouped-coverage and placement contracts on synthetic inputs. Those checks are narrower than this
 document: production adapters, live-data consistency and operational costs still need validation.
-Dynamic count horizons, including D1, remain proposed and explored only in local experiments.
+Dynamic count horizons, including D1, and traversal depth caps remain proposed and explored
+only in local experiments.
 
 ### When not to use it
 
@@ -274,6 +275,24 @@ and the application's needs. They do not require adopting every optional capabil
   Postgres; Elasticsearch `keyword` already sorts by bytes), or use numeric ids; and use one
   timestamp precision on both sides — Postgres keeps microseconds, Elasticsearch `date`
   milliseconds (`date_nanos` keeps more).
+
+### Source contract
+
+For exact traversal, each source adapter supplies:
+
+- A stable total order with a tie-breaker, consistent with
+  [positions and ties](#positions-and-ties).
+- Continuation strictly after the full consumed position, including skipped candidates.
+- Complete responses for the requested range and reliable exhaustion signals. A timeout or
+  partial response is a failure, not evidence that the source is empty.
+- A fixed selection view for the chain: eligibility, identities, order and any group membership
+  used by selection. An arrival watermark alone does not establish that view; see
+  [scope and guarantees](#scope-and-guarantees). Current access is still rechecked.
+
+Check the query mode and adapter, not just the engine's name. Approximate nearest-neighbour
+membership, changing rankings and offset-only APIs cannot be assumed to meet this contract.
+A bounded, immutable [prepared list](#prepared-sources-and-refill) is one alternative: traversal
+is exact over the captured list, not necessarily over every match in the underlying dataset.
 
 ### How capabilities map to the vector
 
@@ -1453,6 +1472,9 @@ server-held handle can also have a protected envelope, but uses the separate con
   not bound variable-length keys, prepared items and envelope overhead. Exact overflow is an error
   unless a declared alternative such as [hybrid placement](#hybrid-placement) preserves the state.
   It is not permission to discard state or return an end-of-results marker.
+  Size the whole encoded continuation using the adopter's ID/key widths, coverage
+  representation, reservations, buffers and envelope. There is no universal bytes-per-ID
+  allowance or safe ID count; compare the resulting bytes with the actual transport limits.
 - **Transport.** A body or suitable header avoids putting tokens into browser history and many
   URL logs. Check actual header/body/proxy limits and logging behavior; no transport makes a
   readable signed payload confidential.
@@ -1586,6 +1608,23 @@ B@2, C@1, page-end-only eviction can give different sequences for page sizes 2 a
 enforcement removes that particular dependence, but does not restore exactness. Evicting the
 furthest expiry is a heuristic; long groups may repeatedly re-enter. Avoid unbounded eviction
 history masquerading as bounded state. Measure the chosen policy and state its result semantics.
+
+#### Optional depth cap
+
+A declared traversal cap can stop after N selected rows or N accepted responses while preserving
+the exact prefix under the fixed-data contract. Return an explicit `depth_limit` outcome with a
+refine or restart action; it is distinct from `exhausted`. At the boundary, report exhaustion
+only if the selector has proved it. A row cap preserves the same prefix when page sizes change;
+a response cap also counts empty nonterminal pages and needs a maximum page size. Identical
+retries do not spend the allowance again. Bind the cap and its progress to the chain and protect
+the counters.
+
+This contract has been modelled and tested locally on bounded fixed-data profiles; it is not
+part of the published reference implementations. A cap alone does not bound arbitrary state. An
+encoded-size bound also needs limits for initial reservations, prepared buffers, group coverage
+per selected row, key widths, counters and protocol metadata. Prove the bound for the chosen
+representation, including its envelope, before claiming that it always fits client-held. Choose
+depth limits from the adopter's product requirements and observed traversal depths.
 
 ### Declared exceptions
 
@@ -1845,6 +1884,63 @@ whole, one span stands for all of the group's items, and the list holds fewer en
 
 ### Possible implementation
 
+#### Designing a plan
+
+The state vector cannot save a bad query. Its job is to resume the declared composition exactly
+under the [selection contract](#scope-and-guarantees). Account for all source calls, metadata
+lookups and preparation, then vector processing and transport. Vector overhead depends on the
+retained state; it is not necessarily small. See [Cost](#cost).
+
+Define the shared universe U first: scope, selection visibility, access policy and total order.
+A stage refines it as `S_i = U ∧ P_i`; a final all-records source can use U itself. Its
+selections still obey the plan's quota and exclusion semantics. Define the general result before
+its priority refinements, then execute stages in the order the product promises.
+
+Recommended shape: bounded priority stages followed by one unbounded sweeper. A disjointed set
+hides potential unboundedness. Here, unbounded means no selected-row quota, not unlimited work
+or state. This is a recommendation, not a correctness rule; earlier stages may have no quota.
+For each stage, identify its overlap with every remaining consumer and the proof that retires
+its coverage. Disjointness can remove overlap state but does not bound source size or query
+work; a selected-row quota does not bound either scan work or the members of a grouped row. Use
+the [resource limits](#rules) for those separate costs.
+
+Design source queries to stop once they have found the requested candidates, but verify how much
+work that requires. An ordered index with compatible filter keys is a useful SQL plan.
+Eligibility joins are allowed within a source; the vector composes source results rather than
+requiring a join between stages. When eligibility comes from other relations, compare a joined
+plan with a denormalized representation and account separately for maintaining that
+representation. Inspect each stage's execution plan at the intended sizes and selectivities,
+including rare filters. Check for large sorts or scans before `LIMIT`; an ordered scan can also
+examine many rejected records. A different index or bounded prepared source may suit that stage
+better.
+
+For SQL keyset queries, check that the cursor supplies an index range start rather than only a
+residual filter. An index can satisfy the order yet repeatedly scan earlier entries to reject
+them. Where the planner cannot use a tuple boundary efficiently, compare the equivalent
+descending condition `k < x OR (k = x AND id < y)` on non-null keys. Neither spelling guarantees
+a seek; verify the actual plan. The logical continuation still uses the full tuple. See [MySQL's
+row-constructor optimization example][mysql-tuples].
+
+A practical default: if a stage fits one ordered index with a per-row predicate, use relational
+keyset; if it needs multi-attribute sets with exclusions, prefer an inverted index. Verify with
+measured work either way.
+
+This is a source-choice recommendation, not a fixed engine hierarchy. Choose from the source's
+supported queries and measured work. Relational indexes and joins can serve multi-attribute
+predicates; inverted indexes can combine posting lists and exclusions before ordered
+continuation. Relationship sets can be queried in place or supplied by a separate source or
+bounded prepared list. Mixed sources compose only when their adapters meet the [source
+contract](#source-contract) and share compatible identities, positions and selection visibility.
+
+The adopter has two checks: **is each stage query efficient on its own**, and **is the
+composition correct**? Use the portable self-check kit below for its supported ungrouped staged
+profile, and the corresponding oracles and adapter tests for reservations, grouping and other
+capabilities. A passing correctness check is not a query-cost certificate.
+
+[mysql-tuples]: https://dev.mysql.com/doc/refman/8.4/en/row-constructor-optimization.html
+
+#### Published validation aids
+
 The published reference modules and the portable self-check kit included in repository release
 v1.1 make these bounded checks inspectable:
 
@@ -1859,8 +1955,8 @@ The core and grouped models use independent unpaged oracles and retirement audit
 wraps those selectors and reuses their checks. The separate self-check kit compares an adapter's
 observable output and declared capabilities without inspecting retained coverage. These ID-only,
 standard-library tools are validation aids, not a production adapter library. CI runs their bounded
-tests and mutation catalogues. Dynamic horizons, compressed ownership and real-store durability
-are outside this published validation.
+tests and mutation catalogues. Dynamic horizons, depth caps, compressed ownership and
+real-store durability are outside this published validation.
 
 A reusable implementation would combine the vector and transition loop with application source
 adapters for ordering, visibility, exhaustion and group metadata, plus storage/protocol adapters
@@ -1915,6 +2011,31 @@ actual adapters; a checked model does not establish bounded query cost or worklo
   validation needs the key, and encrypted payloads need decryption. Recomputing selection needs
   the same plan, request, data and visibility; replaying a stored selection still requires current
   access checks and does not freeze hydrated payloads.
+
+### Common questions
+
+**Is this a cursor plus a seen-set?** That is a useful starting model. An append-only seen-set
+retains every distinct covered identity; this pattern retires coverage when no remaining scan,
+group expansion or pending ownership decision can need it. A seen-set implementation using the
+same proof can do that too. The [four-stage trace](#how-it-evolves--four-stages-over-five-pages)
+drops explicit exclusion entries on page 4 and drains them on page 5, while other vector fields
+remain.
+
+**What about totals or jump-to-row grids?** Counts and navigation are separate contracts. An
+explicitly labelled estimated or capped count, value-based seek or reversed order may meet the
+product's needs, but none reconstructs earlier stages' quotas, reservations and coverage.
+Seeking within one stage needs a valid starting state for that stage. Exact random access to the
+composed result needs additional indexing, checkpoints or materialization. OFFSET works over a
+fixed ordered view; concurrent changes can shift ranks. The vector does not remove the
+[live-data limits](#declared-exceptions).
+
+**Why not cache the top N?** A materialized top-N result is a reasonable prepared source when a
+finite window and its capture/refresh policy suit the product. It requires initial preparation
+and retention of the captured result, and simplifies later traversal; hydrated payloads may
+still change. A vector can instead advance sources incrementally, but does not promise a cheap
+first page, live-view consistency or unlimited traversal. Only its fully client-held form avoids
+an application session store. Choose the result window and placement for the adopter's
+requirements.
 
 ### Relationship to existing techniques
 

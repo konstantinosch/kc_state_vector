@@ -29,6 +29,20 @@ As the remaining scan passes #51 and #49, their entries can leave the vector: no
 
 The small core consumes candidates in stage order, records consumed positions including skips, retains coverage while remaining scans need it, and safely retires it. Grouping and reservations are optional extensions.
 
+The longer [four-stage trace](./kc-state-vector.md#how-it-evolves--four-stages-over-five-pages) shows explicit exclusion lists draining as the final scan catches up:
+
+| After page | Records served | Explicit exclusion IDs retained |
+| --- | ---: | ---: |
+| 1 | 4 | 4 |
+| 2 | 8 | 5 |
+| 3 | 12 | 5 |
+| 4 | 16 | 3 |
+| 5 | 20 | 0 |
+
+Served counts are cumulative. An append-only seen-set would retain all 20 served IDs. Exclusion counts cover only explicit exclusions: prepared buffers, cursors, counters and predicate state are separate. Zero exclusions does not mean the source is exhausted.
+
+[More questions: Is this a cursor plus a seen-set? · Totals and jump-to-row · Why not cache the top-N?](./kc-state-vector.md#common-questions)
+
 ## Placement and evidence
 
 **Client-held** continuation carries an authenticated vector; **server-held** continuation carries a handle and revision. [Hybrid placement](./kc-state-vector.md#hybrid-placement) defaults to one-way inline-or-spill: start inline, then stay server-held after exceeding the token limit. Two-way return and replay by recomputation are optional and retain coordination state. Only the fully client-held variant avoids an application session store. See [where the vector lives](./kc-state-vector.md#where-the-vector-lives).
@@ -61,6 +75,8 @@ Build the skill with `python skills/build_skill.py`; [CI](./.github/workflows/ch
 ## Acknowledgements
 
 The staged-feed core grew out of a project for [Πράξη Αγάπης (Praxi Agapis)](https://praxiagapis.gr/el/home). I'm grateful for the opportunity to develop it through that work, and for their permission to publish this generalized design.
+
+Designed by the author from a production problem; AI tools (Codex, Claude) helped build the reference model, tests and documentation.
 
 ## Author and license
 
