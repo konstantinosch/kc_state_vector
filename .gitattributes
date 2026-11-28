@@ -7,3 +7,6 @@ LICENSE text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
 requirements-checks.txt text eol=lf
+
+# Count the specification and guides in GitHub's language statistics.
+*.md linguist-detectable
