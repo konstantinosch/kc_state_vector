@@ -57,7 +57,7 @@ def hybrid_scenarios() -> tuple[Scenario, ...]:
                   Stage("sweep", tuple(record.id for record in records), mode="items")),
                  (Reservation("owner", (reserved,)),), scope=name)))
 
-    run = tuple(Record(f"archive-message-{index:02d}-" + "q" * 20, 1000 - index, "G")
+    run = tuple(Record(f"archive-record-{index:02d}-" + "q" * 20, 1000 - index, "G")
                 for index in range(20))
     records = run + (Record("tail", 0, "other"),)
     cases.append(Scenario(

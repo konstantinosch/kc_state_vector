@@ -43,9 +43,10 @@
     "hybrid_scenarios.py": {
       "origin": "local_reference/grouped_extension/hybrid_scenarios.py",
       "origin_sha256": "f1afacf9b98f6b7c2f003e249d24e7855f0700a3805ccffc5e2b67ff153206a1",
-      "sha256": "dd5794ae170c6dc3d8904f44ec435fb95f5e7811c1712a979f81dffd371b9288",
+      "sha256": "29e4d8ff5267acb2af420ad4893891143e4efbb5e5169cc00a0d5b8459a3a3b4",
       "adaptations": [
-        "Use the public reference package in imports and patch targets."
+        "Use the public reference package in imports and patch targets.",
+        "Use record wording for synthetic archive IDs."
       ]
     },
     "model.py": {
