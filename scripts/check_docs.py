@@ -87,8 +87,10 @@ PLACEMENT_REFERENCE_SOURCE_FILES = tuple(f"reference/placement/{name}" for name 
 ))
 REFERENCE_SOURCE_FILES = (*CORE_REFERENCE_SOURCE_FILES, *GROUPED_REFERENCE_SOURCE_FILES,
                           *PLACEMENT_REFERENCE_SOURCE_FILES)
-MARKDOWN_FILES = (*SKILL_MARKDOWN_FILES, *REFERENCE_MARKDOWN_FILES)
-PUBLIC_FILES = (*SKILL_BUILD_FILES, *REFERENCE_MARKDOWN_FILES, *REFERENCE_SOURCE_FILES)
+MARKDOWN_FILES = (*SKILL_MARKDOWN_FILES, *REFERENCE_MARKDOWN_FILES, "BENCHMARKS.md")
+PUBLIC_FILES = (*SKILL_BUILD_FILES, *REFERENCE_MARKDOWN_FILES, *REFERENCE_SOURCE_FILES, "BENCHMARKS.md",
+                *(f"benchmark-tokens/{profile}-page-{page:02d}.json"
+                  for profile in ("plain", "reservations", "grouped") for page in (*range(1, 11), 50, 100, 500)))
 PUBLIC_SUPPORT_FILES = (".gitignore", ".gitattributes", "requirements-checks.txt",
                         "scripts/check_docs.py", "scripts/tests/test_check_docs.py",
                         "scripts/tests/test_skill_oracle.py", "scripts/tests/test_skill_self_check.py",

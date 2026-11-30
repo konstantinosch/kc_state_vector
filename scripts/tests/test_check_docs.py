@@ -30,6 +30,10 @@ class CheckDocsTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.write("README.md", "# Public documentation\n\n[Core](kc-state-vector.md#core)\n")
+        self.write("BENCHMARKS.md", "# Benchmark observations\n\nSynthetic fixture.\n")
+        for profile in ("plain", "reservations", "grouped"):
+            for page in (*range(1, 11), 50, 100, 500):
+                self.write(f"benchmark-tokens/{profile}-page-{page:02d}.json", "{}\n")
         self.write("kc-state-vector.md", PATTERN)
         self.write("LICENSE", "MIT License\n\nCopyright Example Author\n")
         self.write("skills/build_skill.py", BUILDER.read_text(encoding="utf-8"))

@@ -1937,6 +1937,9 @@ composition correct**? Use the portable self-check kit below for its supported u
 profile, and the corresponding oracles and adapter tests for reservations, grouping and other
 capabilities. A passing correctness check is not a query-cost certificate.
 
+See [benchmark observations](https://github.com/konstantinosch/kc_state_vector/blob/main/BENCHMARKS.md)
+for a worked discussion of query plans and measurement limits.
+
 [mysql-tuples]: https://dev.mysql.com/doc/refman/8.4/en/row-constructor-optimization.html
 
 #### Published validation aids
@@ -1964,6 +1967,9 @@ for binding, publication, expiry and retries. Validate every supported compositi
 actual adapters; a checked model does not establish bounded query cost or workload performance.
 
 ### Testing
+
+See [benchmark observations](https://github.com/konstantinosch/kc_state_vector/blob/main/BENCHMARKS.md) for the
+distinction between correctness checks and timing evidence.
 
 - **Portable self-check:** use the [bundled kit](https://github.com/konstantinosch/kc_state_vector/blob/main/skills/kc-state-vector/references/self-check.md)
   to compare a fixed-data, ungrouped staged pager with its independent oracle on synthetic fixtures.

@@ -49,6 +49,9 @@ Served counts are cumulative. An append-only seen-set would retain all 20 served
 
 The [placement findings](./reference/placement/FINDINGS.md) show that returning inline can reduce dedicated-vector storage, while replay metadata can outweigh payload savings. The tested reservation-heavy grouped fixtures spilled on their first response. These are serialized-storage measurements on fixed synthetic fixtures, not performance guarantees or production size estimates. Recomputing retries adds selector work and requires repeatable selection.
 
+[Benchmark observations](./BENCHMARKS.md) describe the tested contracts,
+query plans, continuation state and limits of the measurements.
+
 ## Reading and using the pattern
 
 This README is the introduction; the full document holds the mechanism and integration detail:
