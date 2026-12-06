@@ -78,6 +78,15 @@ Infer these from evidence where possible. State unresolved assumptions and ask o
 for missing decisions that change the result or prevent safe progress. Do not turn
 a worked example's engine, page size, horizon or index into a universal default.
 
+When the design is still open, compare alternatives that return the same
+selections in the same order under the same rules, such as query-side
+deduplication or a prepared ordered list paged with an ordinary keyset cursor.
+
+Compare total work at expected visit depths, including preparation and stage
+entry. Keep first-page latency, cumulative work, storage and maintenance costs
+separate. Use measured visit depths where available; otherwise label assumptions.
+Amortize shared preparation only across plausible reuse by readers or requests.
+
 ## Design or check the continuation
 
 Define the smallest vector sufficient for the chosen result: stage/completion
