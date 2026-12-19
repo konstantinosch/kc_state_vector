@@ -73,6 +73,13 @@ does not describe every composed result; additional state may be needed when:
 - **The result is grouped.** One row stands for a group of items, and the group's other items
   must not come back as rows of their own further down.
 
+**Explicit exclusions let a later stage use the outcome of an earlier selection without
+repeating it.** A search query might choose the priority items. A relational query filling the
+rest of the page can skip those IDs without knowing how the search engine matched or ranked them.
+Both stages still need to agree on item identity and what each result covers. When a later stage
+can cheaply reconstruct the same coverage, a [predicate](#exclusions-describe-sets-of-items)
+may replace the list.
+
 The vector makes that continuation state explicit. Arrivals can also move page boundaries,
 but preserving a consistent source view requires the conditions below, regardless of placement.
 
@@ -1882,6 +1889,31 @@ document does not establish a typical or maximum entry count for every workload.
 This shrinks each entry. The entries need not all be of one kind: where a stage serves a group
 whole, one span stands for all of the group's items, and the list holds fewer entries ([fixed spans for groups and episodes](#served-whole--fixed-spans-for-groups-and-episodes)).
 
+#### Combining exclusions across stages (proposed)
+
+**Coverage must be exact. Retirement may be conservative.** A range can retain a served ID
+until the last member is safe to retire, provided the plan never makes that ID eligible
+again. Never fill a gap with an unserved ID, even one reserved for a later stage.
+
+When a row covers a whole group in a fixed view, carry its key and a retirement bound (G+).
+For newest-first scans, keep the oldest covered `(sort key, id)` until every remaining
+consumer has passed it or can no longer reach the group.
+If a later source accepts only item IDs for exclusions, resolve the group to member IDs
+on resume. Count any reads needed to do that.
+
+Apply DEFLATE to the JSON, then encode the result with Base64URL. Sign the version, key ID,
+encoded payload and [request binding](#the-token) with HMAC-SHA256. Verify the MAC before
+decompressing and reject the token as soon as the output exceeds the declared byte limit.
+
+In a local replay of the synthetic 60/40 same-result study (SR1), the peak signed token
+over ten pages fell from 49,856 B with uncompressed explicit IDs to 1,903 B with G+ and
+DEFLATE level 6. A versioned token format can skip compression when the plain signed token
+fits. This saved encoding CPU at the cost of more bytes in local tests.
+
+Dense IDs can form ranges within or across stages. Consecutive IDs alone never justify a
+cursor jump. Re-encoding at a stage boundary can save bytes now but keep a range alive
+longer. Measure lookup work and token bytes across the visit before adopting it.
+
 ### Possible implementation
 
 #### Designing a plan
@@ -1895,6 +1927,17 @@ Define the shared universe U first: scope, selection visibility, access policy a
 A stage refines it as `S_i = U ∧ P_i`; a final all-records source can use U itself. Its
 selections still obey the plan's quota and exclusion semantics. Define the general result before
 its priority refinements, then execute stages in the order the product promises.
+
+**Defer composition where the plan allows it.** If stage A fills the page and its selections
+are independent of stage B, B's scan can wait until the next request. The vector carries
+what B needs to resume the plan. Resolve any eligibility, access or reservation checks that
+could change a selection before making it.
+
+For example, suppose A serves whole threads and B scans individual records. If B can exclude
+those threads by key, it can use the keys directly. If B needs record IDs, look up the
+covered members in bounded batches of thread keys when B needs them. A batch of ten keys
+could still return thousands of records. Budget the member reads separately and compare
+their cost with an indexed join inside B's query.
 
 Recommended shape: bounded priority stages followed by one unbounded sweeper. A disjointed set
 hides potential unboundedness. Here, unbounded means no selected-row quota, not unlimited work

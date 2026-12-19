@@ -25,7 +25,7 @@ Imagine a list that serves two items from a priority category, then fills from a
 
 After page one, the vector records that the priority stage is finished, the all-items scan has reached #52, and that scan must still skip #51 and #49. **#48 is why the distinction matters:** it belongs to the priority category but never received a priority slot. A blanket “exclude the priority category” filter would lose it. Explicit IDs record which items actually received those slots.
 
-As the remaining scan passes #51 and #49, their entries can leave the vector: no remaining scan can encounter them again.
+With explicit exclusions, the all-items scan can skip #51 and #49 without knowing how the priority stage chose them. As it passes each one, the entry can leave the vector because no remaining scan can encounter it again.
 
 The small core consumes candidates in stage order, records consumed positions including skips, retains coverage while remaining scans need it, and safely retires it. Grouping and reservations are optional extensions.
 
