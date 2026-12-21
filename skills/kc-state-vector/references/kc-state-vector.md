@@ -406,7 +406,7 @@ omissions; reservations use a distinct ownership rule ("Reservations for a later
 | --- | --- | --- |
 | Explicit item IDs and positions | `id(x) in remembered_ids` | Those specific items are covered. Positions justify safe expiry. |
 | A group key and fixed span | `group(x) = key AND lo <= position(x) <= hi` | Every eligible member of that group inside those bounds is covered. |
-| A tag/category predicate | `tags(x) intersects remembered_tags` | The entire matching category is covered, or its omission is an explicit plan rule. |
+| A tag/category predicate | `tags(x) intersects remembered_tags` | The entire category at the membership version used for selection is covered, or its omission is an explicit plan rule. |
 | A covered-prefix predicate | `category(x) AND position(x) >= terminal_cursor` | Every matching item in that consumed prefix is covered. |
 
 These are different descriptions of sets over the same item universe. They are interchangeable
@@ -420,6 +420,25 @@ Many individual item IDs can sometimes be represented by one group key and two b
 Tags may describe an even larger set with fewer parameters. This reduces stored state only when
 the membership test is available and affordable.
 Serving some tagged items does not justify suppressing every item with that tag.
+
+**Choose the exclusion domain independently of the selection domain.** A stage can select
+records by tag and remember the IDs it served. For duplicate suppression, choose the
+least costly representation that excludes exactly the previously covered items among
+those any remaining consumer can reach.
+
+Suppose the first stage has finished serving every red record, including #103. The
+stage passed over #98 because it lacked the tag. Before the sweeper starts,
+someone removes red from #103 and adds it to #98. The sweeper should return all
+unserved records. If it skips whatever is red now, it will repeat #103 and lose #98.
+
+[Freeze the reader's chosen tags](#scope-and-guarantees) at the first request. That
+does not freeze which records carry them. Group membership can change in the same way.
+
+Capture IDs as records are served. Each retained ID takes space in the vector.
+Alternatively, pin the membership version used for selection and keep it queryable
+for the life of the chain. The tag predicate works here because the stage served the
+whole category. Remembering IDs preserves past selections. Exact traversal still
+requires a [fixed selection view](#source-contract).
 
 The main scan need not expose a group key or perform grouping. For example, an index on
 `(partition, sort_key DESC, id DESC)` can provide bounded scans for partitions P, Q and R;
@@ -1890,6 +1909,10 @@ This shrinks each entry. The entries need not all be of one kind: where a stage 
 whole, one span stands for all of the group's items, and the list holds fewer entries ([fixed spans for groups and episodes](#served-whole--fixed-spans-for-groups-and-episodes)).
 
 #### Combining exclusions across stages (proposed)
+
+**You may change how you remember history. You cannot change what happened.**
+Re-encoding, consolidating or converting exclusions can change how coverage is stored.
+Coverage of an item cannot be renegotiated while any remaining consumer can reach it.
 
 **Coverage must be exact. Retirement may be conservative.** A range can retain a served ID
 until the last member is safe to retire, provided the plan never makes that ID eligible
