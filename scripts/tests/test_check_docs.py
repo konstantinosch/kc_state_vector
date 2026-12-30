@@ -31,6 +31,7 @@ class CheckDocsTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.write("README.md", "# Public documentation\n\n[Core](kc-state-vector.md#core)\n")
         self.write("BENCHMARKS.md", "# Benchmark observations\n\nSynthetic fixture.\n")
+        self.write("article/README.md", "# Article\n\nSynthetic fixture.\n")
         for profile in ("plain", "reservations", "grouped"):
             for page in (*range(1, 11), 50, 100, 500):
                 self.write(f"benchmark-tokens/{profile}-page-{page:02d}.json", "{}\n")
